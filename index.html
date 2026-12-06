@@ -853,13 +853,21 @@ let usedPartsAll = [];
 document.addEventListener('DOMContentLoaded', async () => {
   if (!ACCESS_KEY) { showNoAccess(); return; }
 
+  // 0) 서비스 상태 확인 (관리자는 예외 — 꺼져 있어도 접속 가능)
+  try {
+    const res  = await fetch(`${API}?action=whoami&k=${ACCESS_KEY}`);
+    const json = await res.json();
+    if (json.serviceOff && json.role !== 'admin') { showShutdown(json.serviceMsg); return; }
+    // whoami 결과를 재활용 (직원 링크면 역할 정보도 여기 들어있음)
+    window.__whoami = json;
+  } catch(e) { /* 서버 응답 못 받아도 아래 흐름 계속 (기존 동작 유지) */ }
+
   // 1) 고정 키면 즉시 확인, 아니면 서버에 whoami로 직원 링크 검증
   let resolvedRole = KEY_ROLE_MAP[ACCESS_KEY];
   let resolvedName = '';
   if (!resolvedRole) {
     try {
-      const res  = await fetch(`${API}?action=whoami&k=${ACCESS_KEY}`);
-      const json = await res.json();
+      const json = window.__whoami || await (await fetch(`${API}?action=whoami&k=${ACCESS_KEY}`)).json();
       if (!json.success) { showNoAccess(); return; }
       resolvedRole = json.role;
       TEAM = json.team || '';
@@ -974,6 +982,23 @@ function showNoAccess() {
       <div class="icon">🔒</div>
       <h2>접근 권한이 없습니다</h2>
       <p>올바른 링크로 접속해주세요.<br>링크를 모르시면<br>담당자(Suneth)에게 문의하세요.</p>
+    </div>`;
+}
+
+// 서비스 점검(셧다운) 화면 — 헤더/탭 전부 숨기고 전체 화면 점검 안내만
+function showShutdown(msg) {
+  const header = document.querySelector('header');
+  if (header) header.style.display = 'none';
+  const tb = document.getElementById('tab-bar');       if (tb) tb.style.display = 'none';
+  const wrap = document.querySelector('.desktop-wrap'); if (wrap) wrap.style.display = 'block';
+  document.body.innerHTML = `
+    <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+                background:#1B3A1C;color:#fff;text-align:center;padding:40px 24px;box-sizing:border-box;font-family:inherit">
+      <div style="font-size:64px;margin-bottom:20px">🔧</div>
+      <h1 style="font-size:26px;font-weight:900;margin:0 0 14px">서비스 점검 중</h1>
+      <p style="font-size:15px;line-height:1.7;color:#C8D6C0;max-width:420px;margin:0">
+        ${msg ? msg.replace(/</g,'&lt;') : '현재 서비스 점검 중입니다.<br>잠시 후 다시 이용해주세요.'}
+      </p>
     </div>`;
 }
 
